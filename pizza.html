@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pizza Builder App</title>
+  <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      margin: 0; padding: 0;
+      background: #f9f9f9;
+    }
+    header {
+      background: #e63946;
+      color: #fff;
+      padding: 1rem;
+      text-align: center;
+      font-size: 1.5rem;
+    }
+    .container {
+      width: 90%;
+      max-width: 900px;
+      margin: 20px auto;
+      background: #fff;
+      padding: 20px;
+      border-radius: 10px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+    }
+    .hidden { display: none; }
+    h2 { color: #333; }
+    button {
+      background: #1d3557;
+      color: #fff;
+      border: none;
+      padding: 10px 20px;
+      border-radius: 5px;
+      cursor: pointer;
+    }
+    button:hover { background: #457b9d; }
+    input, select {
+      padding: 8px;
+      margin: 5px;
+      border-radius: 5px;
+      border: 1px solid #ccc;
+    }
+    .pizza-section { margin-bottom: 20px; }
+    .stock { color: #555; font-size: 0.9rem; }
+    .admin-section { background: #f1faee; padding: 10px; border-radius: 8px; }
+    .order-status { margin-top: 10px; padding: 10px; border: 1px dashed #ccc; }
+  </style>
+</head>
+<body>
+  <header>🍕 Pizza Builder & Order System</header>
+
+  <div class="container" id="login-section">
+    <h2>Login or Register</h2>
+    <input id="email" placeholder="Email" /><br>
+    <input id="password" placeholder="Password" type="password" /><br>
+    <button onclick="registerUser()">Register</button>
+    <button onclick="loginUser()">Login</button>
+  </div>
+
+  <div class="container hidden" id="user-section">
+    <h2>Welcome, <span id="user-name"></span>!</h2>
+    <div id="pizza-builder">
+      <h3>Build Your Pizza</h3>
+
+      <div class="pizza-section">
+        <label>Choose Base:</label>
+        <select id="base-select"></select>
+      </div>
+
+      <div class="pizza-section">
+        <label>Choose Sauce:</label>
+        <select id="sauce-select"></select>
+      </div>
+
+      <div class="pizza-section">
+        <label>Choose Cheese:</label>
+        <select id="cheese-select"></select>
+      </div>
+
+      <div class="pizza-section">
+        <label>Choose Veggies:</label><br>
+        <div id="veggie-options"></div>
+      </div>
+
+      <p><strong>Total Price:</strong> ₹<span id="price">0</span></p>
+      <button onclick="payNow()">Proceed to Pay</button>
+    </div>
+
+    <div class="order-status hidden" id="order-status">
+      <h4>Order Status: <span id="status-text">Placed</span></h4>
+    </div>
+  </div>
+
+  <div class="container hidden admin-section" id="admin-section">
+    <h2>Admin Dashboard</h2>
+    <p>Manage stock and orders below:</p>
+    <div id="inventory"></div>
+    <button onclick="logout()">Logout</button>
+  </div>
+
+  <script>
+    // Mock Data
+    const pizzaData = {
+      bases: ["Thin Crust", "Thick Crust", "Cheese Burst", "Wheat Base", "Gluten-Free"],
+      sauces: ["Tomato", "Pesto", "Barbecue", "White Sauce", "Spicy Red"],
+      cheese: ["Mozzarella", "Cheddar", "Parmesan", "Vegan Cheese", "No Cheese"],
+      veggies: ["Onions", "Capsicum", "Corn", "Mushroom", "Olives", "Jalapenos"]
+    };
+
+    let users = JSON.parse(localStorage.getItem("users")) || [];
+    let currentUser = null;
+
+    // Stock (admin can adjust)
+    let stock = JSON.parse(localStorage.getItem("stock")) || {
+      bases: 50, sauces: 50, cheese: 50, veggies: 100
+    };
+
+    function saveStock() {
+      localStorage.setItem("stock", JSON.stringify(stock));
+    }
+
+    function registerUser() {
+      const email = document.getElementById("email").value;
+      const password = document.getElementById("password").value;
+      if (!email || !password) return alert("Enter all fields!");
+      if (users.find(u => u.email === email)) return alert("User exists!");
+      users.push({ email, password, role: email.includes("admin") ? "admin" : "user" });
+      localStorage.setItem("users", JSON.stringify(users));
+      alert("Registered successfully! Now login.");
+    }
+
+    function loginUser() {
+      const email = document.getElementById("email").value;
+      const password = document.getElementById("password").value;
+      const user = users.find(u => u.email === email && u.password === password);
+      if (!user) return alert("Invalid credentials!");
+
+      currentUser = user;
+      if (user.role === "admin") {
+        document.getElementById("login-section").classList.add("hidden");
+        document.getElementById("admin-section").classList.remove("hidden");
+        renderAdmin();
+      } else {
+        document.getElementById("login-section").classList.add("hidden");
+        document.getElementById("user-section").classList.remove("hidden");
+        document.getElementById("user-name").innerText = email.split("@")[0];
+        setupPizzaOptions();
+      }
+    }
+
+    function logout() {
+      currentUser = null;
+      document.querySelectorAll(".container").forEach(el => el.classList.add("hidden"));
+      document.getElementById("login-section").classList.remove("hidden");
+    }
+
+    // User Section
+    function setupPizzaOptions() {
+      const baseSelect = document.getElementById("base-select");
+      pizzaData.bases.forEach(b => baseSelect.innerHTML += `<option>${b}</option>`);
+
+      const sauceSelect = document.getElementById("sauce-select");
+      pizzaData.sauces.forEach(s => sauceSelect.innerHTML += `<option>${s}</option>`);
+
+      const cheeseSelect = document.getElementById("cheese-select");
+      pizzaData.cheese.forEach(c => cheeseSelect.innerHTML += `<option>${c}</option>`);
+
+      const veggieDiv = document.getElementById("veggie-options");
+      pizzaData.veggies.forEach(v => {
+        veggieDiv.innerHTML += `<label><input type="checkbox" value="${v}"> ${v}</label><br>`;
+      });
+    }
+
+    function payNow() {
+      const amount = 299; // demo price
+      const options = {
+        key: "rzp_test_1DP5mmOlF5G5ag", // test key
+        amount: amount * 100,
+        currency: "INR",
+        name: "Pizza App Demo",
+        description: "Test Payment",
+        handler: function (response) {
+          alert("Payment successful! Order placed.");
+          updateStockAfterOrder();
+          showOrderStatus();
+        },
+        theme: { color: "#e63946" }
+      };
+      const rzp = new Razorpay(options);
+      rzp.open();
+    }
+
+    function updateStockAfterOrder() {
+      stock.bases--;
+      stock.sauces--;
+      stock.cheese--;
+      stock.veggies -= 2;
+      saveStock();
+      if (stock.bases < 20) alert("⚠️ Admin Alert: Pizza base stock below 20!");
+    }
+
+    function showOrderStatus() {
+      const statusDiv = document.getElementById("order-status");
+      const statusText = document.getElementById("status-text");
+      statusDiv.classList.remove("hidden");
+      let steps = ["Order Received", "In the Kitchen", "Sent to Delivery"];
+      let i = 0;
+      let interval = setInterval(() => {
+        statusText.innerText = steps[i];
+        i++;
+        if (i === steps.length) clearInterval(interval);
+      }, 3000);
+    }
+
+    // Admin Section
+    function renderAdmin() {
+      const inv = document.getElementById("inventory");
+      inv.innerHTML = `
+        <h4>Current Stock:</h4>
+        Bases: ${stock.bases}<br>
+        Sauces: ${stock.sauces}<br>
+        Cheese: ${stock.cheese}<br>
+        Veggies: ${stock.veggies}<br><br>
+        <button onclick="resetStock()">Restock All</button>
+      `;
+    }
+
+    function resetStock() {
+      stock = { bases: 50, sauces: 50, cheese: 50, veggies: 100 };
+      saveStock();
+      alert("Stock refilled!");
+      renderAdmin();
+    }
+  </script>
+</body>
+</html>
